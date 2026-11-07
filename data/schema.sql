@@ -32,3 +32,11 @@ CREATE TABLE IF NOT EXISTS user_words (
   last_reviewed TIMESTAMPTZ,
   UNIQUE (word_id)
 );
+
+-- Idempotent migration: spaced-repetition progress + persistent favorites
+ALTER TABLE user_words ADD COLUMN IF NOT EXISTS next_review TIMESTAMPTZ;
+ALTER TABLE user_words ADD COLUMN IF NOT EXISTS interval_days REAL NOT NULL DEFAULT 0;
+ALTER TABLE user_words ADD COLUMN IF NOT EXISTS is_favorite BOOLEAN NOT NULL DEFAULT false;
+
+CREATE INDEX IF NOT EXISTS idx_user_words_next_review ON user_words (next_review);
+CREATE INDEX IF NOT EXISTS idx_user_words_is_favorite ON user_words (is_favorite);

@@ -18,6 +18,10 @@
               ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/40'
               : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'"
           >Үгсийн сан</RouterLink>
+          <RouterLink
+            to="/study"
+            class="rounded-full bg-indigo-50 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-indigo-100"
+          >Суралцах</RouterLink>
         </nav>
       </div>
     </header>
@@ -79,6 +83,9 @@
         HSK 1: {{ stats[0]?.count ?? 0 }} · HSK 2: {{ stats[1]?.count ?? 0 }} · HSK 3: {{ stats[2]?.count ?? 0 }}
         · HSK 4: {{ stats[3]?.count ?? 0 }} · HSK 5: {{ stats[4]?.count ?? 0 }}
       </p>
+      <p v-else-if="statsError" class="mt-2 text-xs text-amber-600">
+        Үгийн тоо ачаалагдсангүй.
+      </p>
 
       <div v-if="loading" class="mt-8 space-y-3">
         <div v-for="i in 8" :key="i" class="h-20 animate-pulse rounded-2xl bg-gray-200" />
@@ -104,7 +111,7 @@
                 class="text-2xl font-semibold leading-none text-gray-900 transition hover:text-indigo-600"
                 :aria-label="`Сонсох: ${w.simplified}`"
                 @click="speak(w.simplified)"
-              >{{ w.simplified }}</button>
+              ><HighlightText :text="w.simplified" :query="search" /></button>
               <button
                 type="button"
                 class="text-gray-400 transition hover:text-indigo-600"
@@ -115,18 +122,18 @@
                   <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z" />
                 </svg>
               </button>
-              <span class="text-sm text-gray-500">{{ w.pinyin }}</span>
+              <span class="text-sm text-gray-500"><HighlightText :text="w.pinyin" :query="search" /></span>
               <span class="ml-auto text-sm text-gray-400">#{{ w.rank }}</span>
               <button
                 type="button"
                 class="transition hover:text-amber-400"
-                :class="isFavorite(w.id) ? 'text-amber-400' : 'text-gray-300'"
+                :class="isFavorite(w) ? 'text-amber-400' : 'text-gray-300'"
                 :aria-label="`Онцлох: ${w.simplified}`"
-                @click="toggleFavorite(w.id)"
+                @click="toggleFavorite(w)"
               >
                 <svg
                   class="h-5 w-5"
-                  :fill="isFavorite(w.id) ? 'currentColor' : 'none'"
+                  :fill="isFavorite(w) ? 'currentColor' : 'none'"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
                   stroke-width="2"
@@ -135,8 +142,8 @@
                 </svg>
               </button>
             </div>
-            <div class="mt-1 text-sm text-gray-800">{{ w.meaning_mn }}</div>
-            <div v-if="w.meaning_en" class="text-xs text-gray-400">{{ w.meaning_en }}</div>
+            <div class="mt-1 text-sm text-gray-800"><HighlightText :text="w.meaning_mn" :query="search" /></div>
+            <div v-if="w.meaning_en" class="text-xs text-gray-400"><HighlightText :text="w.meaning_en" :query="search" /></div>
             <div v-if="w.pos" class="mt-2 flex flex-wrap items-center gap-1.5">
               <span class="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600">{{ w.pos }}</span>
               <span v-if="w.pos_mn" class="rounded-md bg-purple-50 px-1.5 py-0.5 text-[11px] font-medium text-purple-600">{{ w.pos_mn }}</span>
@@ -179,6 +186,8 @@
 <script setup>
 import { ref, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
+import HighlightText from '../components/HighlightText.vue'
+import { speak } from '../lib/speech'
 
 const route = useRoute()
 
@@ -189,28 +198,31 @@ const words = ref([])
 const stats = ref([])
 const loading = ref(true)
 const error = ref(false)
+const statsError = ref(false)
 const favoriteOnly = ref(false)
-const favorites = ref([])
-try {
-  favorites.value = JSON.parse(localStorage.getItem('starred-words') || '[]')
-} catch {
-  favorites.value = []
+
+function isFavorite(word) {
+  return !!word.is_favorite
 }
 
-function isFavorite(id) {
-  return favorites.value.includes(id)
+async function toggleFavorite(word) {
+  const next = !word.is_favorite
+  word.is_favorite = next
+  try {
+    const res = await fetch(`/api/words/${word.id}/favorite`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favorite: next }),
+    })
+    if (!res.ok) throw new Error()
+  } catch {
+    word.is_favorite = !next
+  }
 }
-
-function toggleFavorite(id) {
-  if (isFavorite(id)) favorites.value = favorites.value.filter((x) => x !== id)
-  else favorites.value.push(id)
-}
-
-watch(favorites, (v) => localStorage.setItem('starred-words', JSON.stringify(v)), { deep: true })
 
 const visibleWords = computed(() => {
   if (!favoriteOnly.value) return words.value
-  return words.value.filter((w) => favorites.value.includes(w.id))
+  return words.value.filter((w) => w.is_favorite)
 })
 
 const levels = [0, 1, 2, 3, 4, 5]
@@ -220,35 +232,15 @@ function levelLabel(lvl) {
   return `HSK ${lvl}`
 }
 
-function speak(text) {
-  if (!text) return
-  const synth = window.speechSynthesis
-  const zh = synth
-    ? synth.getVoices().find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('zh'))
-    : null
-  if (zh) {
-    synth.cancel()
-    const u = new SpeechSynthesisUtterance(text)
-    u.lang = zh.lang
-    u.voice = zh
-    u.rate = 0.85
-    synth.speak(u)
-    return
-  }
-  const audio = new Audio(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=zh-CN&q=${encodeURIComponent(text)}`)
-  audio.play().catch(() => {})
-}
-
 let timer
 async function loadWords() {
   loading.value = true
   clearTimeout(timer)
   timer = setTimeout(async () => {
     const params = new URLSearchParams()
-    if (!favoriteOnly.value) {
-      if (selectedLevel.value) params.set('level', selectedLevel.value)
-      if (search.value.trim()) params.set('q', search.value.trim())
-    }
+    if (selectedLevel.value) params.set('level', selectedLevel.value)
+    if (search.value.trim()) params.set('q', search.value.trim())
+    if (favoriteOnly.value) params.set('favorite', 'true')
     try {
       const res = await fetch(`/api/words?${params}`)
       const data = await res.json()
@@ -260,7 +252,7 @@ async function loadWords() {
     } finally {
       loading.value = false
     }
-  }, selectedLevel.value ? 0 : 250)
+  }, 200)
 }
 
 watch(() => route.query.level, (v) => {
@@ -270,9 +262,15 @@ watch(() => route.query.level, (v) => {
 watch([search, selectedLevel, favoriteOnly], loadWords)
 
 fetch('/api/words/stats')
-  .then((r) => r.json())
+  .then((r) => {
+    if (!r.ok) throw new Error()
+    return r.json()
+  })
   .then((d) => { stats.value = Array.isArray(d.stats) ? d.stats : [] })
-  .catch(() => { stats.value = [] })
+  .catch(() => {
+    statsError.value = true
+    stats.value = []
+  })
 
 loadWords()
 </script>
