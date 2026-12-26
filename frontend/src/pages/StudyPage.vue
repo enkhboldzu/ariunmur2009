@@ -8,16 +8,22 @@ const router = useRouter()
 
 const levels = [0, 1, 2, 3, 4, 5]
 const selectedLevel = ref(Number(route.query.level) || 0)
+const selectedGroup = ref(Number(route.query.group) || 0)
 const loading = ref(true)
 const error = ref(false)
 const saving = ref(false)
 const queue = ref([])
+const stats = ref([])
 const index = ref(0)
 const revealed = ref(false)
 const reviewedCount = ref(0)
 const finished = ref(false)
 
 const currentCard = computed(() => queue.value[index.value] || null)
+const groupCount = computed(() => {
+  const s = stats.value.find((x) => x.hsk_level === selectedLevel.value)
+  return s?.groups ?? 0
+})
 const progressPercent = computed(() =>
   queue.value.length ? Math.round((index.value / queue.value.length) * 100) : 0
 )
@@ -27,9 +33,19 @@ function levelLabel(lvl) {
 }
 
 function selectLevel(lvl) {
-  if (selectedLevel.value === lvl) return
+  if (selectedLevel.value === lvl && !selectedGroup.value) return
   selectedLevel.value = lvl
+  selectedGroup.value = 0
   router.replace({ path: '/study', query: lvl ? { level: String(lvl) } : {} })
+  loadQueue()
+}
+
+function selectGroup(g) {
+  if (selectedGroup.value === g) return
+  selectedGroup.value = g
+  const query = selectedLevel.value ? { level: String(selectedLevel.value) } : {}
+  if (g) query.group = String(g)
+  router.replace({ path: '/study', query })
   loadQueue()
 }
 
@@ -42,13 +58,15 @@ async function loadQueue() {
   revealed.value = false
 
   const requestedLevel = selectedLevel.value
+  const requestedGroup = selectedGroup.value
   try {
-    const params = new URLSearchParams({ limit: '20' })
+    const params = new URLSearchParams({ limit: '30' })
     if (requestedLevel) params.set('level', requestedLevel)
+    if (requestedGroup) params.set('group', requestedGroup)
     const res = await fetch(`/api/review/queue?${params}`)
     const data = await res.json()
     if (!res.ok) throw new Error()
-    if (requestedLevel !== selectedLevel.value) return
+    if (requestedLevel !== selectedLevel.value || requestedGroup !== selectedGroup.value) return
     queue.value = Array.isArray(data.cards) ? data.cards : []
   } catch {
     error.value = true
@@ -89,6 +107,18 @@ watch(() => route.query.level, (v) => {
     loadQueue()
   }
 })
+watch(() => route.query.group, (v) => {
+  const next = Number(v) || 0
+  if (next !== selectedGroup.value) {
+    selectedGroup.value = next
+    loadQueue()
+  }
+})
+
+fetch('/api/words/stats')
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((d) => { stats.value = Array.isArray(d.stats) ? d.stats : [] })
+  .catch(() => { stats.value = [] })
 
 loadQueue()
 </script>
@@ -128,6 +158,32 @@ loadQueue()
           ]"
           @click="selectLevel(lvl)"
         >{{ levelLabel(lvl) }}</button>
+      </div>
+
+      <div v-if="selectedLevel && groupCount" class="mt-3 flex flex-wrap items-center gap-1.5">
+        <span class="mr-1 text-xs font-semibold text-gray-500">Бүлэг:</span>
+        <button
+          type="button"
+          :class="[
+            'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+            selectedGroup === 0
+              ? 'bg-indigo-600 text-white'
+              : 'bg-white text-indigo-600 ring-1 ring-indigo-100 hover:bg-indigo-50',
+          ]"
+          @click="selectGroup(0)"
+        >Бүгд</button>
+        <button
+          v-for="g in groupCount"
+          :key="g"
+          type="button"
+          :class="[
+            'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+            selectedGroup === g
+              ? 'bg-indigo-600 text-white'
+              : 'bg-white text-indigo-600 ring-1 ring-indigo-100 hover:bg-indigo-50',
+          ]"
+          @click="selectGroup(g)"
+        >{{ g }}</button>
       </div>
 
       <p v-if="error" class="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">

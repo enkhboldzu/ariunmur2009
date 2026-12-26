@@ -51,7 +51,7 @@
               ? 'bg-indigo-600 text-white'
               : 'bg-white text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50',
           ]"
-          @click="selectedLevel = lvl"
+          @click="selectLevel(lvl)"
         >{{ levelLabel(lvl) }}</button>
         <button
           type="button"
@@ -69,10 +69,41 @@
             viewBox="0 0 24 24"
             stroke="currentColor"
           >
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.196-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118L2.98 10.101c-.783-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363-1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-.38-1.81.588-1.81l1.518-4.674z" />
           </svg>
           Онцлог
         </button>
+      </div>
+
+      <div v-if="selectedLevel && groupCount" class="mt-3 flex flex-wrap items-center gap-1.5">
+        <span class="mr-1 text-xs font-semibold text-gray-500">Бүлэг (30 үг):</span>
+        <button
+          type="button"
+          :class="[
+            'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+            selectedGroup === 0
+              ? 'bg-indigo-600 text-white'
+              : 'bg-white text-indigo-600 ring-1 ring-indigo-100 hover:bg-indigo-50',
+          ]"
+          @click="selectGroup(0)"
+        >Бүгд</button>
+        <button
+          v-for="g in groupCount"
+          :key="g"
+          type="button"
+          :class="[
+            'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+            selectedGroup === g
+              ? 'bg-indigo-600 text-white'
+              : 'bg-white text-indigo-600 ring-1 ring-indigo-100 hover:bg-indigo-50',
+          ]"
+          @click="selectGroup(g)"
+        >{{ g }}</button>
+        <RouterLink
+          v-if="selectedGroup"
+          :to="`/study?level=${selectedLevel}&group=${selectedGroup}`"
+          class="ml-auto rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100"
+        >Энэ бүлгийг сурах →</RouterLink>
       </div>
 
       <p v-if="error" class="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
@@ -185,15 +216,18 @@
 
 <script setup>
 import { ref, watch, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import HighlightText from '../components/HighlightText.vue'
 import { speak } from '../lib/speech'
 
 const route = useRoute()
+const router = useRouter()
 
+const GROUP_SIZE = 30
 const isVocab = computed(() => route.path === '/vocab')
 const search = ref('')
 const selectedLevel = ref(Number(route.query.level) || 0)
+const selectedGroup = ref(Number(route.query.group) || 0)
 const words = ref([])
 const stats = ref([])
 const loading = ref(true)
@@ -232,6 +266,24 @@ function levelLabel(lvl) {
   return `HSK ${lvl}`
 }
 
+const groupCount = computed(() => {
+  const s = stats.value.find((x) => x.hsk_level === selectedLevel.value)
+  return s?.groups ?? Math.ceil((s?.count ?? 0) / GROUP_SIZE)
+})
+
+function selectLevel(lvl) {
+  selectedLevel.value = lvl
+  selectedGroup.value = 0
+  router.replace({ path: '/vocab', query: lvl ? { level: String(lvl) } : {} })
+}
+
+function selectGroup(g) {
+  selectedGroup.value = g
+  const query = selectedLevel.value ? { level: String(selectedLevel.value) } : {}
+  if (g) query.group = String(g)
+  router.replace({ path: '/vocab', query })
+}
+
 let timer
 async function loadWords() {
   loading.value = true
@@ -239,6 +291,7 @@ async function loadWords() {
   timer = setTimeout(async () => {
     const params = new URLSearchParams()
     if (selectedLevel.value) params.set('level', selectedLevel.value)
+    if (selectedGroup.value) params.set('group', selectedGroup.value)
     if (search.value.trim()) params.set('q', search.value.trim())
     if (favoriteOnly.value) params.set('favorite', 'true')
     try {
@@ -258,8 +311,11 @@ async function loadWords() {
 watch(() => route.query.level, (v) => {
   selectedLevel.value = Number(v) || 0
 })
+watch(() => route.query.group, (v) => {
+  selectedGroup.value = Number(v) || 0
+})
 
-watch([search, selectedLevel, favoriteOnly], loadWords)
+watch([search, selectedLevel, selectedGroup, favoriteOnly], loadWords)
 
 fetch('/api/words/stats')
   .then((r) => {

@@ -18,8 +18,10 @@ const visitCount = ref(null)
 const total = computed(() => progress.value.reduce((acc, x) => acc + x.total, 0))
 const totalStudied = computed(() => progress.value.reduce((acc, x) => acc + x.studied, 0))
 
+const GROUP_SIZE = 30
 const progressFor = (level) => progress.value.find((x) => x.hsk_level === level)
 const countFor = (level) => progressFor(level)?.total ?? 0
+const groupsFor = (level) => progressFor(level)?.groups ?? Math.ceil(countFor(level) / GROUP_SIZE)
 const studiedFor = (level) => progressFor(level)?.studied ?? 0
 const percentFor = (level) => {
   const count = countFor(level)
@@ -148,6 +150,15 @@ trackVisit()
                   <template v-if="loading">…</template>
                   <template v-else>{{ studiedFor(item.level) }}/{{ countFor(item.level) }}</template>
                 </span>
+              </div>
+              <div v-if="!loading && groupsFor(item.level)" class="flex flex-wrap items-center gap-1 pt-1">
+                <span class="mr-1 text-[11px] font-medium text-gray-400">Бүлэг:</span>
+                <RouterLink
+                  v-for="g in groupsFor(item.level)"
+                  :key="g"
+                  :to="`/vocab?level=${item.level}&group=${g}`"
+                  class="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-50 text-[11px] font-semibold text-indigo-600 ring-1 ring-indigo-100 transition hover:bg-indigo-600 hover:text-white"
+                >{{ g }}</RouterLink>
               </div>
             </div>
 

@@ -63,38 +63,50 @@ app.post('/api/visits', async (req, res, next) => {
   }
 })
 
+const GROUP_SIZE = 30
+const PINYIN_SORT_KEY =
+  `TRANSLATE(LOWER(w.pinyin), 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü', 'aaaaeeeeiiiioooouuuuuuuuuu')`
+
 app.get('/api/words', async (req, res, next) => {
   try {
-    const { level, q, favorite } = req.query
+    const { level, q, favorite, group } = req.query
     const conditions = []
     const params = []
 
     if (level) {
       params.push(Number(level))
-      conditions.push(`w.hsk_level = $${params.length}`)
+      conditions.push(`hsk_level = $${params.length}`)
+    }
+    if (group) {
+      params.push(Number(group))
+      conditions.push(`"group" = $${params.length}`)
     }
     if (q) {
       params.push(`%${q}%`)
-      conditions.push(`(w.simplified ILIKE $${params.length} OR w.pinyin ILIKE $${params.length} OR w.meaning_mn ILIKE $${params.length} OR w.meaning_en ILIKE $${params.length})`)
+      conditions.push(`(simplified ILIKE $${params.length} OR pinyin ILIKE $${params.length} OR meaning_mn ILIKE $${params.length} OR meaning_en ILIKE $${params.length})`)
     }
     if (favorite === 'true') {
-      conditions.push(`uw.is_favorite = true`)
+      conditions.push(`is_favorite = true`)
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
-    const sortKey =
-      `TRANSLATE(LOWER(w.pinyin), 'āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜü', 'aaaaeeeeiiiioooouuuuuuuuuu')`
     const { rows } = await pool.query(
-      `SELECT w.id, w.hsk_level, w.simplified, w.pinyin, w.meaning_mn, w.meaning_en,
-              w.pos, w.pos_mn, w.collocations, w.sentences, w.extensions,
-              COALESCE(uw.is_favorite, false) AS is_favorite,
-              COALESCE(uw.status, 'new') AS status,
-              COALESCE(uw.review_count, 0) AS review_count,
-              ROW_NUMBER() OVER (PARTITION BY w.hsk_level ORDER BY ${sortKey}, w.pinyin, w.id)::int AS rank
-       FROM words w
-       LEFT JOIN user_words uw ON uw.word_id = w.id
+      `WITH ranked AS (
+         SELECT w.id, w.hsk_level, w.simplified, w.pinyin, w.meaning_mn, w.meaning_en,
+                w.pos, w.pos_mn, w.collocations, w.sentences, w.extensions,
+                COALESCE(uw.is_favorite, false) AS is_favorite,
+                COALESCE(uw.status, 'new') AS status,
+                COALESCE(uw.review_count, 0) AS review_count,
+                ROW_NUMBER() OVER (PARTITION BY w.hsk_level ORDER BY ${PINYIN_SORT_KEY}, w.pinyin, w.id)::int AS rank
+         FROM words w
+         LEFT JOIN user_words uw ON uw.word_id = w.id
+       ), grouped AS (
+         SELECT *, CEIL(rank::numeric / ${GROUP_SIZE})::int AS "group"
+         FROM ranked
+       )
+       SELECT * FROM grouped
        ${where}
-       ORDER BY w.hsk_level, ${sortKey}, w.pinyin, w.id`,
+       ORDER BY hsk_level, rank`,
       params
     )
     res.json({ count: rows.length, words: rows })
@@ -106,7 +118,8 @@ app.get('/api/words', async (req, res, next) => {
 app.get('/api/words/stats', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT hsk_level, COUNT(*)::int AS count FROM words GROUP BY hsk_level ORDER BY hsk_level`
+      `SELECT hsk_level, COUNT(*)::int AS count, CEIL(COUNT(*)::numeric / ${GROUP_SIZE})::int AS groups
+       FROM words GROUP BY hsk_level ORDER BY hsk_level`
     )
     res.json({ stats: rows })
   } catch (err) {
@@ -162,6 +175,7 @@ const AGAIN_DELAY_MS = 60 * 1000
 app.get('/api/review/queue', async (req, res, next) => {
   try {
     const level = Number(req.query.level) || 0
+    const group = Number(req.query.group) || 0
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100)
     const conditions = [`(uw.next_review IS NULL OR uw.next_review <= now())`]
     const params = []
@@ -170,19 +184,27 @@ app.get('/api/review/queue', async (req, res, next) => {
       params.push(level)
       conditions.push(`w.hsk_level = $${params.length}`)
     }
+    if (group) {
+      params.push(group)
+      conditions.push(`"group" = $${params.length}`)
+    }
     params.push(limit)
 
     const { rows } = await pool.query(
-      `SELECT w.id, w.hsk_level, w.simplified, w.pinyin, w.meaning_mn, w.meaning_en,
-              w.pos, w.pos_mn, w.collocations, w.sentences, w.extensions,
-              COALESCE(uw.status, 'new') AS status,
-              COALESCE(uw.review_count, 0) AS review_count,
-              COALESCE(uw.interval_days, 0) AS interval_days,
-              uw.last_reviewed, uw.next_review
-       FROM words w
-       LEFT JOIN user_words uw ON uw.word_id = w.id
+      `WITH ranked AS (
+         SELECT w.id, w.hsk_level, w.simplified, w.pinyin, w.meaning_mn, w.meaning_en,
+                w.pos, w.pos_mn, w.collocations, w.sentences, w.extensions,
+                COALESCE(uw.status, 'new') AS status,
+                COALESCE(uw.review_count, 0) AS review_count,
+                COALESCE(uw.interval_days, 0) AS interval_days,
+                uw.last_reviewed, uw.next_review,
+                CEIL(ROW_NUMBER() OVER (PARTITION BY w.hsk_level ORDER BY ${PINYIN_SORT_KEY}, w.pinyin, w.id)::numeric / ${GROUP_SIZE})::int AS "group"
+         FROM words w
+         LEFT JOIN user_words uw ON uw.word_id = w.id
+       )
+       SELECT * FROM ranked
        WHERE ${conditions.join(' AND ')}
-       ORDER BY COALESCE(uw.next_review, TIMESTAMPTZ 'epoch'), w.hsk_level, w.id
+       ORDER BY COALESCE(next_review, TIMESTAMPTZ 'epoch'), hsk_level, id
        LIMIT $${params.length}`,
       params
     )
@@ -249,6 +271,7 @@ app.get('/api/progress', async (req, res, next) => {
     const { rows } = await pool.query(
       `SELECT w.hsk_level,
               COUNT(*)::int AS total,
+              CEIL(COUNT(*)::numeric / ${GROUP_SIZE})::int AS groups,
               COUNT(*) FILTER (WHERE uw.review_count > 0)::int AS studied,
               COUNT(*) FILTER (WHERE uw.status = 'learning')::int AS learning,
               COUNT(*) FILTER (WHERE uw.status = 'mastered')::int AS mastered,
