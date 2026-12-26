@@ -13,6 +13,7 @@ const progress = ref([])
 const due = ref(0)
 const loading = ref(true)
 const error = ref(false)
+const visitCount = ref(null)
 
 const total = computed(() => progress.value.reduce((acc, x) => acc + x.total, 0))
 const totalStudied = computed(() => progress.value.reduce((acc, x) => acc + x.studied, 0))
@@ -42,7 +43,19 @@ async function loadProgress() {
   }
 }
 
+async function trackVisit() {
+  try {
+    const res = await fetch('/api/visits', { method: 'POST' })
+    if (!res.ok) return
+    const data = await res.json()
+    visitCount.value = data.count ?? null
+  } catch {
+    // ignore
+  }
+}
+
 loadProgress()
+trackVisit()
 </script>
 
 <template>
@@ -141,6 +154,10 @@ loadProgress()
             class="rounded-xl bg-blue-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/40 transition-all duration-200 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95"
           >Бүх үгсийн санг нээх ({{ total }} үг) →</RouterLink>
         </div>
+
+        <footer class="border-t border-gray-200 pt-4 text-center text-xs text-gray-500">
+          Зочилсон хүмүүс: <span class="font-semibold tabular-nums text-gray-700">{{ visitCount === null ? '…' : visitCount.toLocaleString() }}</span>
+        </footer>
       </div>
     </div>
   </div>

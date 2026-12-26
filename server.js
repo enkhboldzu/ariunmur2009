@@ -21,10 +21,37 @@ app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : true }))
 app.use(express.json())
 app.use(express.static(path.join(__dirname, 'dist')))
 
+// ── Visit counter ─────────────────────────────────────────────────────────────
+
+async function ensureVisitTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS site_stats (
+      id INTEGER PRIMARY KEY,
+      visit_count INTEGER NOT NULL DEFAULT 0
+    )
+  `)
+  const base = Number(process.env.INITIAL_VISIT_COUNT || 0)
+  await pool.query(
+    `INSERT INTO site_stats (id, visit_count) VALUES (1, $1) ON CONFLICT (id) DO NOTHING`,
+    [Number.isFinite(base) ? base : 0]
+  )
+}
+
 // ── API routes ────────────────────────────────────────────────────────────────
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true })
+})
+
+app.post('/api/visits', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `UPDATE site_stats SET visit_count = visit_count + 1 WHERE id = 1 RETURNING visit_count`
+    )
+    res.json({ count: rows[0]?.visit_count ?? 0 })
+  } catch (err) {
+    next(err)
+  }
 })
 
 app.get('/api/words', async (req, res, next) => {
@@ -247,6 +274,11 @@ app.use((err, req, res, next) => {
 })
 
 const PORT = process.env.PORT || 3000
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on http://0.0.0.0:${PORT}`)
-})
+
+ensureVisitTable()
+  .catch((err) => console.error('Failed to init visit counter:', err.message))
+  .finally(() => {
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on http://0.0.0.0:${PORT}`)
+    })
+  })

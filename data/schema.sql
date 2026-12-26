@@ -40,3 +40,11 @@ ALTER TABLE user_words ADD COLUMN IF NOT EXISTS is_favorite BOOLEAN NOT NULL DEF
 
 CREATE INDEX IF NOT EXISTS idx_user_words_next_review ON user_words (next_review);
 CREATE INDEX IF NOT EXISTS idx_user_words_is_favorite ON user_words (is_favorite);
+
+-- Simple site-wide visit counter
+CREATE TABLE IF NOT EXISTS site_stats (
+  id INTEGER PRIMARY KEY,
+  visit_count INTEGER NOT NULL DEFAULT 0
+);
+
+INSERT INTO site_stats (id, visit_count) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
