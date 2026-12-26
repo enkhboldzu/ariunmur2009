@@ -19,9 +19,9 @@
               : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'"
           >Үгсийн сан</RouterLink>
           <RouterLink
-            to="/study"
+            to="/flashcards"
             class="rounded-full bg-indigo-50 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-indigo-100"
-          >Суралцах</RouterLink>
+          >Flashcard</RouterLink>
         </nav>
       </div>
     </header>
@@ -100,10 +100,9 @@
           @click="selectGroup(g)"
         >{{ g }}</button>
         <RouterLink
-          v-if="selectedGroup"
-          :to="`/study?level=${selectedLevel}&group=${selectedGroup}`"
-          class="ml-auto rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100"
-        >Энэ бүлгийг сурах →</RouterLink>
+          :to="flashcardsLink"
+          class="ml-auto rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+        >Flashcard →</RouterLink>
       </div>
 
       <p v-if="error" class="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-600">
@@ -269,6 +268,12 @@ function levelLabel(lvl) {
 const groupCount = computed(() => {
   const s = stats.value.find((x) => x.hsk_level === selectedLevel.value)
   return s?.groups ?? Math.ceil((s?.count ?? 0) / GROUP_SIZE)
+})
+
+const flashcardsLink = computed(() => {
+  const query = selectedLevel.value ? { level: String(selectedLevel.value) } : {}
+  if (selectedGroup.value) query.group = String(selectedGroup.value)
+  return { path: '/flashcards', query }
 })
 
 function selectLevel(lvl) {

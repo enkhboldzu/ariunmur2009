@@ -97,16 +97,17 @@ app.get('/api/words', async (req, res, next) => {
                 COALESCE(uw.is_favorite, false) AS is_favorite,
                 COALESCE(uw.status, 'new') AS status,
                 COALESCE(uw.review_count, 0) AS review_count,
-                ROW_NUMBER() OVER (PARTITION BY w.hsk_level ORDER BY ${PINYIN_SORT_KEY}, w.pinyin, w.id)::int AS rank
+                ROW_NUMBER() OVER (PARTITION BY w.hsk_level ORDER BY ${PINYIN_SORT_KEY}, w.pinyin, w.id)::int AS position
          FROM words w
          LEFT JOIN user_words uw ON uw.word_id = w.id
        ), grouped AS (
-         SELECT *, CEIL(rank::numeric / ${GROUP_SIZE})::int AS "group"
+         SELECT *, CEIL(position::numeric / ${GROUP_SIZE})::int AS "group",
+                ((position - 1) % ${GROUP_SIZE} + 1)::int AS rank
          FROM ranked
        )
        SELECT * FROM grouped
        ${where}
-       ORDER BY hsk_level, rank`,
+       ORDER BY hsk_level, position`,
       params
     )
     res.json({ count: rows.length, words: rows })
@@ -177,12 +178,12 @@ app.get('/api/review/queue', async (req, res, next) => {
     const level = Number(req.query.level) || 0
     const group = Number(req.query.group) || 0
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100)
-    const conditions = [`(uw.next_review IS NULL OR uw.next_review <= now())`]
+    const conditions = [`(next_review IS NULL OR next_review <= now())`]
     const params = []
 
     if (level) {
       params.push(level)
-      conditions.push(`w.hsk_level = $${params.length}`)
+      conditions.push(`hsk_level = $${params.length}`)
     }
     if (group) {
       params.push(group)

@@ -137,10 +137,6 @@ loadQueue()
             to="/vocab"
             class="rounded-full bg-indigo-50 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-indigo-100"
           >Үгсийн сан</RouterLink>
-          <RouterLink
-            to="/study"
-            class="rounded-full bg-indigo-600 px-4 py-1.5 font-semibold text-white shadow-lg shadow-indigo-500/40 transition-all duration-200"
-          >Суралцах</RouterLink>
         </nav>
       </div>
     </header>

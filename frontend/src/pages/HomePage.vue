@@ -92,9 +92,9 @@ trackVisit()
             class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
           >Үгсийн сан</RouterLink>
           <RouterLink
-            to="/study"
+            to="/flashcards"
             class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
-          >Суралцах</RouterLink>
+          >Flashcard</RouterLink>
         </nav>
       </header>
 
@@ -162,18 +162,10 @@ trackVisit()
               </div>
             </div>
 
-            <RouterLink
-              :to="`/study?level=${item.level}`"
-              class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:bg-indigo-700 active:scale-95"
-            >Суралцах</RouterLink>
           </div>
         </div>
 
         <div class="flex flex-col items-center gap-3 border-t border-gray-200 pt-8 sm:flex-row sm:justify-center">
-          <RouterLink
-            to="/study"
-            class="rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-500/40 transition-all duration-200 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-600/40 active:scale-95"
-          >Суралцах ({{ due }} карт) →</RouterLink>
           <RouterLink
             to="/vocab"
             class="rounded-xl bg-blue-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/40 transition-all duration-200 hover:bg-blue-600 hover:shadow-xl hover:shadow-blue-600/40 active:scale-95"
