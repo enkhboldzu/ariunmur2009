@@ -46,11 +46,18 @@ async function loadProgress() {
 async function trackVisit() {
   try {
     const res = await fetch('/api/visits', { method: 'POST' })
-    if (!res.ok) return
+    if (!res.ok) throw new Error()
     const data = await res.json()
     visitCount.value = data.count ?? null
   } catch {
-    // ignore
+    try {
+      const res = await fetch('/api/visits')
+      if (!res.ok) return
+      const data = await res.json()
+      visitCount.value = data.count ?? null
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -64,27 +71,29 @@ trackVisit()
   >
     <div class="absolute inset-0 bg-white/40" />
     <div class="relative mx-auto max-w-2xl">
+      <div class="mb-3 rounded-2xl bg-white/95 px-4 py-3 text-center shadow-lg shadow-indigo-200/50 ring-1 ring-indigo-100">
+        <p class="text-sm font-semibold text-gray-700">
+          Нийт зочилсон хүмүүс:
+          <span class="ml-1 text-xl font-bold tabular-nums text-indigo-700">{{ visitCount === null ? '…' : visitCount.toLocaleString() }}</span>
+        </p>
+      </div>
+
       <header class="flex flex-wrap items-center justify-between gap-3 py-3">
         <RouterLink to="/" class="text-lg font-bold text-indigo-700 drop-shadow-sm">HSK Үгсийн сан</RouterLink>
-        <div class="flex items-center gap-2">
-          <span class="rounded-full bg-white/90 px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm">
-            Зочилсон хүмүүс: <span class="tabular-nums text-indigo-700">{{ visitCount === null ? '…' : visitCount.toLocaleString() }}</span>
-          </span>
-          <nav class="flex gap-2 text-sm">
-            <RouterLink
-              to="/"
-              class="rounded-full bg-indigo-600 px-4 py-1.5 font-semibold text-white shadow-lg shadow-indigo-600/40 transition-all duration-200"
-            >Нүүр</RouterLink>
-            <RouterLink
-              to="/vocab"
-              class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
-            >Үгсийн сан</RouterLink>
-            <RouterLink
-              to="/study"
-              class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
-            >Суралцах</RouterLink>
-          </nav>
-        </div>
+        <nav class="flex gap-2 text-sm">
+          <RouterLink
+            to="/"
+            class="rounded-full bg-indigo-600 px-4 py-1.5 font-semibold text-white shadow-lg shadow-indigo-600/40 transition-all duration-200"
+          >Нүүр</RouterLink>
+          <RouterLink
+            to="/vocab"
+            class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
+          >Үгсийн сан</RouterLink>
+          <RouterLink
+            to="/study"
+            class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
+          >Суралцах</RouterLink>
+        </nav>
       </header>
 
       <div class="flex flex-col gap-8 rounded-3xl border border-indigo-100 bg-white/90 p-8 shadow-2xl shadow-indigo-200/60 backdrop-blur-xl sm:p-12">

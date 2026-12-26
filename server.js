@@ -43,6 +43,15 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true })
 })
 
+app.get('/api/visits', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(`SELECT visit_count FROM site_stats WHERE id = 1`)
+    res.json({ count: rows[0]?.visit_count ?? 0 })
+  } catch (err) {
+    next(err)
+  }
+})
+
 app.post('/api/visits', async (req, res, next) => {
   try {
     const { rows } = await pool.query(
