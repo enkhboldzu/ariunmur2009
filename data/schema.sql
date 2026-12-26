@@ -48,3 +48,11 @@ CREATE TABLE IF NOT EXISTS site_stats (
 );
 
 INSERT INTO site_stats (id, visit_count) VALUES (1, 0) ON CONFLICT (id) DO NOTHING;
+
+-- Groups completed by browsing their words or finishing their flashcards
+CREATE TABLE IF NOT EXISTS completed_groups (
+  hsk_level INTEGER NOT NULL,
+  grp INTEGER NOT NULL,
+  completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (hsk_level, grp)
+);

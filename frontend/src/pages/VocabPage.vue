@@ -22,6 +22,10 @@
             to="/flashcards"
             class="rounded-full bg-indigo-50 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-indigo-100"
           >Flashcard</RouterLink>
+          <RouterLink
+            to="/random-flashcards"
+            class="rounded-full bg-indigo-50 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-indigo-100"
+          >Random Flashcard</RouterLink>
         </nav>
       </div>
     </header>
@@ -127,8 +131,9 @@
 
       <div v-else class="mt-4 space-y-3">
         <div
-          v-for="w in visibleWords"
+          v-for="(w, idx) in visibleWords"
           :key="w.id"
+          :ref="idx === visibleWords.length - 1 ? (el) => { lastWordEl = el } : null"
           class="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"
         >
           <span class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-600">
@@ -214,7 +219,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import HighlightText from '../components/HighlightText.vue'
 import { speak } from '../lib/speech'
@@ -233,6 +238,39 @@ const loading = ref(true)
 const error = ref(false)
 const statsError = ref(false)
 const favoriteOnly = ref(false)
+const lastWordEl = ref(null)
+let observer = null
+const markedGroups = new Set()
+
+async function markGroupComplete(level, group) {
+  if (!level || !group) return
+  const key = `${level}-${group}`
+  if (markedGroups.has(key)) return
+  markedGroups.add(key)
+  try {
+    await fetch('/api/groups/complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ level, group }),
+    })
+  } catch {
+    markedGroups.delete(key)
+  }
+}
+
+watch(lastWordEl, (el) => {
+  if (observer) observer.disconnect()
+  if (!el || !selectedGroup.value) return
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) {
+      markGroupComplete(selectedLevel.value, selectedGroup.value)
+      observer?.disconnect()
+    }
+  }, { threshold: 0.5 })
+  observer.observe(el)
+})
+
+onUnmounted(() => observer?.disconnect())
 
 function isFavorite(word) {
   return !!word.is_favorite
@@ -292,6 +330,7 @@ function selectGroup(g) {
 let timer
 async function loadWords() {
   loading.value = true
+  lastWordEl.value = null
   clearTimeout(timer)
   timer = setTimeout(async () => {
     const params = new URLSearchParams()

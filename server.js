@@ -35,6 +35,14 @@ async function ensureVisitTable() {
     `INSERT INTO site_stats (id, visit_count) VALUES (1, $1) ON CONFLICT (id) DO NOTHING`,
     [Number.isFinite(base) ? base : 0]
   )
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS completed_groups (
+      hsk_level INTEGER NOT NULL,
+      grp INTEGER NOT NULL,
+      completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (hsk_level, grp)
+    )
+  `)
 }
 
 // ── API routes ────────────────────────────────────────────────────────────────
@@ -58,6 +66,34 @@ app.post('/api/visits', async (req, res, next) => {
       `UPDATE site_stats SET visit_count = visit_count + 1 WHERE id = 1 RETURNING visit_count`
     )
     res.json({ count: rows[0]?.visit_count ?? 0 })
+  } catch (err) {
+    next(err)
+  }
+})
+
+app.get('/api/groups/completed', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT hsk_level, grp AS "group" FROM completed_groups ORDER BY hsk_level, grp`
+    )
+    res.json({ groups: rows })
+  } catch (err) {
+    next(err)
+  }
+})
+
+app.post('/api/groups/complete', async (req, res, next) => {
+  try {
+    const level = Number(req.body?.level)
+    const group = Number(req.body?.group)
+    if (!Number.isInteger(level) || !Number.isInteger(group) || level < 1 || group < 1) {
+      return res.status(400).json({ error: 'level and group must be positive integers' })
+    }
+    await pool.query(
+      `INSERT INTO completed_groups (hsk_level, grp) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [level, group]
+    )
+    res.json({ ok: true })
   } catch (err) {
     next(err)
   }
@@ -123,6 +159,32 @@ app.get('/api/words/stats', async (req, res, next) => {
        FROM words GROUP BY hsk_level ORDER BY hsk_level`
     )
     res.json({ stats: rows })
+  } catch (err) {
+    next(err)
+  }
+})
+
+app.get('/api/words/random', async (req, res, next) => {
+  try {
+    const level = Number(req.query.level)
+    const limit = Math.min(Math.max(Number(req.query.limit) || 30, 1), 30)
+    const exclude = String(req.query.exclude || '')
+      .split(',')
+      .map((x) => Number(x))
+      .filter((x) => Number.isInteger(x) && x > 0)
+    if (!Number.isInteger(level) || level < 1 || level > 5) {
+      return res.status(400).json({ error: 'level must be 1-5' })
+    }
+    const { rows } = await pool.query(
+      `SELECT w.id, w.hsk_level, w.simplified, w.pinyin, w.meaning_mn, w.meaning_en,
+              w.pos, w.pos_mn, w.collocations, w.sentences, w.extensions
+       FROM words w
+       WHERE w.hsk_level = $1 AND NOT (w.id = ANY($2::int[]))
+       ORDER BY random()
+       LIMIT $3`,
+      [level, exclude, limit]
+    )
+    res.json({ count: rows.length, words: rows })
   } catch (err) {
     next(err)
   }

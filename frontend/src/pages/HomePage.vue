@@ -14,6 +14,7 @@ const due = ref(0)
 const loading = ref(true)
 const error = ref(false)
 const visitCount = ref(null)
+const completedGroups = ref([])
 
 const total = computed(() => progress.value.reduce((acc, x) => acc + x.total, 0))
 const totalStudied = computed(() => progress.value.reduce((acc, x) => acc + x.studied, 0))
@@ -23,6 +24,8 @@ const progressFor = (level) => progress.value.find((x) => x.hsk_level === level)
 const countFor = (level) => progressFor(level)?.total ?? 0
 const groupsFor = (level) => progressFor(level)?.groups ?? Math.ceil(countFor(level) / GROUP_SIZE)
 const studiedFor = (level) => progressFor(level)?.studied ?? 0
+const isGroupDone = (level, group) =>
+  completedGroups.value.some((g) => g.hsk_level === level && g.group === group)
 const percentFor = (level) => {
   const count = countFor(level)
   return count ? Math.round((studiedFor(level) / count) * 100) : 0
@@ -63,8 +66,20 @@ async function trackVisit() {
   }
 }
 
+async function loadCompletedGroups() {
+  try {
+    const res = await fetch('/api/groups/completed')
+    if (!res.ok) return
+    const data = await res.json()
+    completedGroups.value = Array.isArray(data.groups) ? data.groups : []
+  } catch {
+    // ignore
+  }
+}
+
 loadProgress()
 trackVisit()
+loadCompletedGroups()
 </script>
 
 <template>
@@ -95,6 +110,10 @@ trackVisit()
             to="/flashcards"
             class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
           >Flashcard</RouterLink>
+          <RouterLink
+            to="/random-flashcards"
+            class="rounded-full bg-white/90 px-4 py-1.5 font-semibold text-indigo-600 transition-all duration-200 hover:bg-white"
+          >Random Flashcard</RouterLink>
         </nav>
       </header>
 
@@ -157,7 +176,12 @@ trackVisit()
                   v-for="g in groupsFor(item.level)"
                   :key="g"
                   :to="`/vocab?level=${item.level}&group=${g}`"
-                  class="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-50 text-[11px] font-semibold text-indigo-600 ring-1 ring-indigo-100 transition hover:bg-indigo-600 hover:text-white"
+                  :class="[
+                    'flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-semibold transition',
+                    isGroupDone(item.level, g)
+                      ? 'bg-sky-200 text-sky-800 ring-1 ring-sky-300 hover:bg-sky-300'
+                      : 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 hover:bg-indigo-600 hover:text-white',
+                  ]"
                 >{{ g }}</RouterLink>
               </div>
             </div>
