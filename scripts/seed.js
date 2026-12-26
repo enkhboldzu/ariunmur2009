@@ -35,6 +35,20 @@ async function main() {
     )
   }
 
+  const keepS = words.map((w) => w.simplified)
+  const keepP = words.map((w) => w.pinyin)
+  const { rowCount } = await client.query(
+    `DELETE FROM words w
+     WHERE w.hsk_level BETWEEN 1 AND 5
+       AND NOT EXISTS (
+         SELECT 1
+         FROM unnest($1::text[], $2::text[]) AS k(s, p)
+         WHERE k.s = w.simplified AND k.p = w.pinyin
+       )`,
+    [keepS, keepP]
+  )
+  console.log(`Pruned ${rowCount} old HSK 1-5 rows not in 3.0 list`)
+
   const counts = await client.query('SELECT hsk_level, COUNT(*) FROM words GROUP BY hsk_level ORDER BY hsk_level')
   console.table(counts.rows)
   await client.end()
